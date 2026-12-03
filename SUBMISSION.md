@@ -175,58 +175,117 @@ initial script or from your implementation.
 **T1. Auto-waiting.** Which checks (*actionability checks*) does Playwright run before executing
 a `click()`? Why does that make `waitForTimeout()` unnecessary?
 
-> Answer:
+> Answer: Before a `click()` Playwright checks that the element is attached to the DOM, visible,
+> stable (not animating, same position in two consecutive frames), enabled, and receives events
+> (no other element covers it at the click point). If a check fails it retries until the timeout.
+> Because the wait is tied to the real state of the element, a fixed pause like the
+> `waitForTimeout(2000)` before `#btn-add-to-cart` (P06) adds nothing: it is too short when the
+> page is slow and wasted time when it is fast.
 
 **T2. Web-first assertions.** What is the difference between
 `expect(await locator.textContent()).toBe('1')` and `await expect(locator).toHaveText('1')`?
 Which one reduces flakiness, and why?
 
-> Answer:
+> Answer: The first reads the text once, as a plain string, and then compares it: if the counter
+> has not been updated yet it gets `''` or `'0'` and fails immediately, with no retry (P09). The
+> second is a web-first assertion: it re-evaluates the locator and the condition until it is true
+> or the `expect` timeout expires. It is the one that reduces flakiness, because it tolerates the
+> asynchronous cart update (about 5 s in Toolshop) without fixed waits.
 
 **T3. Locators.** Rank from most to least recommended and justify:
 `locator('.card').first()` · `getByRole('button', { name: 'Add to cart' })` ·
 `getByTestId('add-to-cart')` · `locator('//div[3]/button')`.
 When is it acceptable to use CSS or XPath?
 
-> Answer:
+> Answer: 1) `getByRole('button', { name: 'Add to cart' })`: it mirrors what the user and assistive
+> technology perceive, and it also checks accessibility. 2) `getByTestId('add-to-cart')`: very
+> stable because it is a dedicated hook (`data-test`), but it is invisible to the user and does not
+> verify the accessible name; it is first choice when no good role/name exists. 3)
+> `locator('.card').first()`: short, but depends on a styling class and on element order, and may
+> pick the wrong item (P05). 4) `locator('//div[3]/button')`: tied to the exact DOM structure, so
+> any layout change breaks it. CSS/XPath are acceptable only when no semantic locator exists (e.g.
+> third-party widgets, a structural relationship that cannot be expressed otherwise), and with a
+> comment explaining why.
 
 **T4. Strict mode.** What is a *strict mode violation* in Playwright? Explain why it happens when
 running the initial script and how you fixed it.
 
-> Answer:
+> Answer: Playwright locators are strict: an action such as `click()` or `fill()` on a locator that
+> matches more than one element throws instead of guessing which one. In the initial script,
+> `locator('button.btn-secondary')` matched two buttons, `Filters` (visible in narrow viewports)
+> and `Search`, so line 10 failed (P03). I fixed it by using a unique hook,
+> `getByTestId('search-submit')`, in `HomePage`. `.first()` would hide the problem, not solve it.
+
+
 
 **T5. Network vs. UI synchronization.** When would you use `page.waitForResponse()` and when a
 UI assertion (`toBeVisible`, `toHaveURL`, `toHaveCount`)? Give an example in Toolshop.
 
-> Answer:
+> Answer: A UI assertion is the default: it checks what the user sees and retries by itself (e.g.
+> `toHaveURL(/checkout/)` after opening the cart). `waitForResponse` is for when the UI gives no
+> reliable signal, or the signal appears before the data is final. In Toolshop, the product grid
+> exists before the search is filtered, so `HomePage.search` registers `waitForResponse` before
+> the click; and "Add to cart" runs two sequential API calls, so `ProductPage.addToCart` waits for
+> `POST /carts/{id}` before the counter assertion. The response must be registered before the
+> action, or it can be missed.
 
 **T6. Page Object Model.** What should a Page Object contain and what should it not contain (for
 example, assertions)? What concrete benefit does it give if the cart UI changes?
 
-> Answer:
+> Answer: A Page Object contains the locators of a page or component and the actions a user does
+> on it (`search(term)`, `addToCart()`, `getLine()`), possibly returning values or locators. It
+> should not contain assertions or test logic (the test decides what is expected), nor hidden
+> test data. If the cart UI changes (e.g. `product-price` is renamed), only `CartPage.ts` is
+> edited, instead of every spec that touches the cart (TC01 and TC02).
 
 **T7. Fixtures.** What advantage do Playwright *fixtures* have over `beforeEach`/`afterEach`?
 Describe a fixture with *setup* and *teardown* that would be useful for these tests (for example,
 for the cart).
 
-> Answer:
+> Answer: Fixtures are declared once and injected only into the tests that ask for them, so they
+> are lazy, composable (one fixture can depend on another), typed, and can be scoped per test or
+> per worker. Setup and teardown live together in the same function (code before and after
+> `use()`), unlike separate `beforeEach`/`afterEach` hooks that apply to the whole file. Useful
+> example: a `cartWithProduct` fixture that creates a cart through the API, adds "Pliers", passes
+> the cart id and product data to the test through `use()`, and afterwards deletes the cart. Another:
+> a `loggedInPage` fixture that logs in once through the API and reuses the session.
 
 **T8. Independence and test data.** Everyone uses the same `customer@…` account and tests run in
 parallel (`fullyParallel: true`). What risk does this create for the cart and the checkout? Why
 should the expected price and the credentials not be *hardcoded* in the test, and where would you
 get the expected price from deterministically?
 
-> Answer:
+> Answer: With the same account in parallel, tests share the server-side data of that user: one
+> test can empty or modify the cart or the address while another is in checkout, producing random
+> failures, and every run creates orders on the same customer. Mitigations: each test builds its
+> own cart, uses separate accounts or isolated sessions, and avoids depending on previous state.
+> Prices and credentials change by environment and over time (and credentials are secrets that
+> would end up in git), so they are read from `.env` / `process.env`. The expected price is best
+> taken from the source of truth, the product API (`GET /products/{id}`) or the product detail
+> page at runtime, as TC01 does; a seeded/controlled dataset would be fully deterministic.
 
 **T9. API for setup.** How would you use the Toolshop API (Swagger) to make TC02 faster and more
 stable? Which part of the flow must still be validated through the UI?
 
-> Answer:
+> Answer: Everything that is only a precondition can be done by API: log in (`POST /users/login`)
+> and inject the token into the browser storage, create the cart and add the product
+> (`POST /carts`, `POST /carts/{id}`), and read the expected price (`GET /products`). That avoids
+> the slow, flaky UI steps (about 5 s for "Add to cart") and makes the test start directly at the
+> cart. The checkout itself (cart, sign-in, address, payment, order confirmation with the invoice
+> number) is what TC02 verifies, so it must stay in the UI; the API is for setup, not for the
+> behavior under test.
 
 **T10. Responsible AI usage.** Name two risks of accepting AI-generated automation code without
 review, and how you detected or mitigated them in this exam.
 
-> Answer:
+> Answer: 1) Code that looks right but is fragile or wrong: the AI proposed opening the first
+> result card, which can be "Out of stock" with a disabled button, and asserting right after
+> "Add to cart" with the default timeout. I detected it by running the test several times (it
+> failed in 3 of 4 runs), and fixed it by choosing the first in-stock card and waiting for
+> `POST /carts/{id}`. 2) Hardcoded or invented data and false positives (fixed names/prices,
+> weak assertions that always pass): I mitigated it by verifying locators against the live page,
+> reading price and name at runtime, and documenting each change in the AI usage table and the
+> `// AI-ADJUSTMENT:` comments. Also, no secrets are accepted in code: credentials come from `.env`.
 
 ---
 
