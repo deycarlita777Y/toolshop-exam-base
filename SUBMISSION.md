@@ -177,7 +177,7 @@ Running 1 test using 1 worker
   1 passed (18.8s)
 ```
 
-HTML report: screenshot in `evidence/report.png` — [ ] included
+HTML report: screenshot in `evidence/report.png` — [x] included
 
 ### AI usage — manual adjustments
 
