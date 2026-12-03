@@ -26,7 +26,12 @@ export default defineConfig({
   projects: [
     {
       name: 'chromium',
-      use: { ...devices['Desktop Chrome'] },
+      use: {
+        ...devices['Desktop Chrome'],
+        // Optional: BROWSER_CHANNEL=chrome uses the locally installed Chrome (e.g. when the
+        // Chromium download is blocked by corporate TLS inspection). Default: bundled Chromium.
+        channel: process.env.BROWSER_CHANNEL || undefined,
+      },
     },
   ],
 });
