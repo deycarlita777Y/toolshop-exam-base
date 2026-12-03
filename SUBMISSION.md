@@ -20,41 +20,48 @@
 
 At least 2 TCs: one per requirement. Copy the block for each TC.
 
-#### TC01 — `<title>`
+#### TC01 — User can search a product and add it to the cart
 
 | Field | Content |
 |---|---|
-| Requirement | `REQ-1 Search and cart` |
-| Objective | `<what behavior this TC validates and why it matters>` |
-| Type | `<positive / negative / edge>` |
-| Preconditions | `<required state before starting: user, empty cart, existing product…>` |
-| Test data | `<product, quantity, expected price and where that value comes from>` |
-| Postconditions | `<state the system is left in / cleanup needed>` |
+| Requirement | REQ-1 Search and cart |
+| Objective | Verify that a user can find a product through the search box, add it to the cart, and that the cart shows the correct product, quantity and unit/total price. It protects the core purchase entry point: a wrong item, quantity or price in the cart would break the whole sale. |
+| Type | Positive |
+| Preconditions | Toolshop is reachable at `BASE_URL`. Browser session is clean (no login, empty cart). Product "Pliers" exists in the catalog. |
+| Test data | Search term: `Pliers`. Quantity: `1` (default). Expected name and unit price: read at runtime from the product detail page (`data-test="product-name"` / `data-test="unit-price"`) and compared with the cart, so the test does not hardcode a price that may change. |
+| Postconditions | Cart (browser-local session) contains 1 product. No server-side data to clean up for an anonymous user. |
 
 | # | Step (one action) | Expected result (exact and verifiable) |
 |---|---|---|
-| 1 | `<action>` | `<result>` |
-| 2 | `<action>` | `<result>` |
-| 3 | `<action>` | `<result>` |
+| 1 | Open the home page (`/`). | Home page is loaded: product grid and search box are visible. |
+| 2 | Type `Pliers` in the search box and click Search. | The results list shows only products whose name contains "Pliers"; at least 1 result card is visible. |
+| 3 | Click the first "Pliers" product card. | Product detail page opens; name and unit price are visible. Record both values. |
+| 4 | Click "Add to cart". | A confirmation message ("Product added to shopping cart") appears and the cart icon counter shows `1`. |
+| 5 | Click the cart icon. | Cart page opens (URL contains `/checkout`); the cart table is visible. |
+| 6 | Check the cart line. | Exactly 1 line; product name equals the one recorded in step 3; quantity is `1`; unit price equals the recorded price; line total and cart total equal unit price × 1. |
 
-#### TC02 — `<title>`
+#### TC02 — Authenticated user completes the checkout
 
 | Field | Content |
 |---|---|
-| Requirement | `REQ-2 Checkout` |
-| Objective | `<...>` |
-| Type | `<...>` |
-| Preconditions | `<...>` |
-| Test data | `<address, payment method, product…>` |
-| Postconditions | `<...>` |
+| Requirement | REQ-2 Checkout |
+| Objective | Verify that a registered user can go through the whole purchase flow (cart → sign in/address → payment → confirmation) and receives an order confirmation. It validates the revenue-critical end-to-end flow. |
+| Type | Positive (happy path) |
+| Preconditions | Toolshop is reachable. A valid customer account exists (`CUSTOMER_EMAIL` / `CUSTOMER_PASSWORD` from `.env`; not written in code). User is logged in and the cart is empty. |
+| Test data | Credentials: `process.env.CUSTOMER_EMAIL` / `CUSTOMER_PASSWORD`. Product: "Pliers", quantity 1. Billing address: use the one stored in the customer profile, or fill the required fields (street, city, state, country, postcode) with valid values if empty. Payment method: Cash on Delivery (no card data needed; alternatives: credit card with a valid test card). |
+| Postconditions | An order is created for the test customer (it cannot be removed through the UI; document it as accepted residual data). Cart is empty after confirmation. |
 
 | # | Step (one action) | Expected result (exact and verifiable) |
 |---|---|---|
-| 1 | `<action>` | `<result>` |
-| 2 | `<action>` | `<result>` |
-| 3 | `<action>` | `<result>` |
+| 1 | Open `/auth/login`, enter the credentials and click Login. | URL changes to the account page (`/account`); page title "My account" and the user name in the menu are visible. |
+| 2 | Go to the home page, search `Pliers`, open the first result and click "Add to cart". | Cart counter shows `1`. |
+| 3 | Open the cart and click "Proceed to checkout". | Cart step shows the product with quantity 1 and its price; the next step is enabled. |
+| 4 | In the sign-in step, confirm the logged-in message, then click "Proceed to checkout". | Message "Hello <user name>, you are already logged in" is visible; address step opens. |
+| 5 | Fill/confirm the billing address and click "Proceed to checkout". | No validation errors; payment step opens. |
+| 6 | Select the payment method "Cash on Delivery" and click Confirm. | Message "Payment was successful" is displayed. |
+| 7 | Click "Confirm" to place the order. | Order confirmation is shown with a message "Thanks for your order! Your invoice number is INV-…" (non-empty invoice number); cart counter is no longer shown / is `0`. |
 
-<!-- Optional TC03+: negative or edge cases (e.g. quantity > 1, search with no results). -->
+**Optional TC03 (negative/edge, if time permits):** search for a term with no results (e.g. `zzzxxx`) → expect the "There are no products found" message and zero product cards; no product can be added to the cart.
 
 ### 1.2 Initial script audit (25%)
 
