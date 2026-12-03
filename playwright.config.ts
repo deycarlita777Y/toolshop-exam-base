@@ -16,6 +16,9 @@ export default defineConfig({
   forbidOnly: !!process.env.CI,
   retries: process.env.CI ? 2 : 0,
   workers: process.env.CI ? 1 : undefined,
+  // The Toolshop API is slow (adding to the cart takes ~5 s: two sequential requests), so the
+  // default 5 s expect timeout is too tight. Auto-retrying assertions still return as soon as true.
+  expect: { timeout: 15_000 },
   reporter: [['html', { open: 'never' }], ['list']],
   use: {
     baseURL: process.env.BASE_URL ?? 'https://practicesoftwaretesting.com',
