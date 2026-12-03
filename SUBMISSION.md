@@ -69,20 +69,39 @@ List **each** problem separately. Categories: Selector · Synchronization · Ass
 
 | ID | Line(s) | Category | Problem found | Why it can make the test fail (risk) | Severity (High/Medium/Low) |
 |---|---|---|---|---|---|
-| P01 | `<n>` | `<category>` | `<what is wrong>` | `<concrete consequence>` | `<...>` |
-| P02 | | | | | |
-| P03 | | | | | |
-| P04 | | | | | |
-| P05 | | | | | |
-| P06 | | | | | |
-| P07 | | | | | |
-| P08 | | | | | |
+| P01 | 7 | Configuration | `page.goto('https://practicesoftwaretesting.com/')` hardcodes the full URL and ignores the `baseURL` defined in `playwright.config.ts` / `.env`. | Switching environment (staging, local, another domain) requires editing every test; the config and the test can silently point to different sites. | Medium |
+| P02 | 9 | Selector | `locator('input.form-control')` relies on a generic Bootstrap styling class. | The class is shared by other inputs/selects; if more than one element matches, `fill()` fails with a strict mode violation, and any CSS refactor breaks it. Use `getByPlaceholder` / `getByTestId('search-query')`. | High |
+| P03 | 10 | Selector | `locator('button.btn-secondary')` relies on a styling class to find the search button. | A theme or class change, or another `btn-secondary` button on the page, makes it click the wrong element or fail on strict mode. Use `getByTestId('search-submit')` or `getByRole('button', { name: 'Search' })`. | High — **confirmed**: fails with a strict mode violation (2 elements: `Filters` and `Search` buttons) |
+| P04 | 12 | Synchronization | `waitForTimeout(3000)` as a fixed wait after the search. | Too short on a slow network/server (test fails because results are not filtered yet); too long otherwise (wastes 3 s per run). Wait for the results to be rendered (`expect(card).toHaveCount(...)`) or for the search response (`waitForResponse`). | High |
+| P05 | 14 | Selector / Assertion | `locator('.card').first().click()` takes whichever card is first; it never checks that it is a "Pliers" product. | If the list has not been refreshed yet, it clicks a product from the unfiltered catalog; if catalog order or search relevance changes, it opens another product and the test still "passes" or fails randomly. Locate the card by name (`getByRole('link', { name: /Pliers/ })` / `getByTestId('product-name')`). | High |
+| P06 | 16 | Synchronization | `waitForTimeout(2000)` after opening the product. | Same flakiness as P04; the product page may not be rendered yet, or the wait is wasted. Assert the product detail is visible (name/price) instead. | High |
+| P07 | 18 | Selector | `locator('#btn-add-to-cart')` relies on an element `id` that is not a test hook and is not preceded by any check that the page/button is ready. | If developers rename the id the test breaks; Toolshop exposes `data-test="add-to-cart"` for this purpose. Use `getByTestId('add-to-cart')` or `getByRole('button', { name: 'Add to cart' })`. | Medium |
+| P08 | 20 | Synchronization | `waitForTimeout(2000)` after clicking "Add to cart". | The cart counter is updated after an asynchronous request; with a slow response the read in line 22 happens too early and gets an empty/`0` value. Replace with an auto-retrying assertion on the counter or the "Product added to shopping cart" message. | High |
+| P09 | 22–23 | Assertion | `expect(await locator.textContent()).toBe('1')` reads the text once and then asserts: it is not web-first and does not retry. `textContent()` can also include whitespace. | If the counter is not updated yet, the value is read once and the test fails immediately; this is the main source of intermittent failures. Use `await expect(page.getByTestId('cart-quantity')).toHaveText('1')`. | High |
+| P10 | 22 | Selector | `locator('#lblCartCount')` uses an id for the counter. | Same fragility as P07; a UI change renames or moves the element. Use `getByTestId('cart-quantity')`. | Medium |
+| P11 | 22–23 | Coverage | The only assertion is the cart icon counter = `1`. It does not validate the product name, quantity or price in the cart, which is exactly what REQ-1 demands. | The test passes even if the wrong product, wrong price or wrong quantity is in the cart (false positive); the requirement is not really verified. | High |
+| P12 | 7–23 | Coverage | There are no checks after navigations (home loaded, results shown, detail page opened) and the cart page is never opened. | When a step fails silently, the error appears several steps later in an unrelated place, which makes failures hard to diagnose. | Medium |
+| P13 | whole file | Coverage | REQ-2 (checkout for an authenticated user) is not covered, and there are no negative/edge scenarios (no results, quantity > 1). | A regression in login, address, payment or order confirmation goes undetected. | High |
+| P14 | 6–23 | Structure / Maintainability | Vague test name, no `test.step`, no Page Objects, search term `'Pliers'` and URL hardcoded in the body. | Hard to read in the report and to reuse; any UI change must be fixed in every test. | Low |
+| P15 | `playwright.config.ts` | Configuration | `testIdAttribute` is not set to `data-test`, so `getByTestId` cannot be used with Toolshop; `trace: 'on-first-retry'` with `retries: 0` locally means no trace is ever collected when a test fails on a developer machine. | Without the right test id attribute the team falls back to CSS selectors (P02, P03, P07, P10); without traces, local failures are hard to debug. | Medium |
 
 **Result of running the initial script** (`npm run test:legacy`):
 
 ```text
-<paste the output summary here: passed / failed, error message>
+1 failed (3.1 s) — tests\legacy\initial-script.spec.ts:6:1 › User can add a product to cart
+
+Error: locator.click: Error: strict mode violation: locator('button.btn-secondary') resolved to 2 elements:
+    1) <button type="button" data-test="filters" ... class="btn btn-secondary d-block d-md-none btn-block mb-3">…</button>
+    2) <button type="submit" data-test="search-submit" class="btn btn-secondary">Search </button>
+
+  10 |   await page.locator('button.btn-secondary').click();
 ```
+
+The failure is at line 10 (P03): the `Filters` button (visible in narrow viewports) and the `Search`
+button share the `btn-secondary` class. Line 9 (`input.form-control`) did pass in this run, so P02
+remains a risk and not an observed failure. Note: the run used the locally installed Chrome
+(`channel: 'chrome'`, temporary config not committed) because `npx playwright install chromium`
+failed with `unable to get local issuer certificate` (corporate TLS inspection).
 
 ---
 
