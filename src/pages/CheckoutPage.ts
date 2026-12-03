@@ -53,13 +53,16 @@ export class CheckoutPage {
   /**
    * Fills country, postal code and house number. The last field triggers an address lookup that
    * overwrites street, city and state, so typing those too is a race (it ended in a 422 on the
-   * order). Returns the looked-up address so the test can check the page shows it.
+   * order). The house number is cleared first so every call triggers a fresh lookup, which makes
+   * this method safe to retry. Returns the looked-up address so the test can check the page shows it.
    */
   async fillBillingAddress(address: BillingAddress): Promise<LookedUpAddress> {
     await this.country.selectOption(address.countryCode);
     await this.postalCode.fill(address.postalCode);
+    await this.houseNumber.fill('');
     const lookup = this.page.waitForResponse(
       (response) => response.url().includes('/postcode-lookup') && response.ok(),
+      { timeout: 20_000 },
     );
     await this.houseNumber.fill(address.houseNumber);
     return (await lookup).json();

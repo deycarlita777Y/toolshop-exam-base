@@ -11,11 +11,12 @@ import { ProductPage } from '../../src/pages/ProductPage';
 //
 // AI-ADJUSTMENT: (1) the AI plan assumed one "Confirm" click after choosing the payment method; the
 // real flow is "Check payment" (shows "Payment was successful") and then "Confirm" (places the
-// order). (2) The AI filled street/city/state by hand, but the page overwrites them with an address
-// lookup (`/postcode-lookup`) after the house number; that race made the order fail with a 422 in
-// some runs. I now fill only country, postal code and house number, wait for the lookup response
-// and check the page shows it. (3) The order confirmation has no `data-test`, so I located it by
-// its text with the invoice pattern. (4) Same first-result problem as TC01: first in-stock product.
+// order). (2) The address form is not stable: `/users/me` can resolve twice and each time resets it
+// (clearing country and house number), and `/postcode-lookup` overwrites street/city/state. Typing
+// street/city/state by hand, or waiting for the profile once, still failed 2 of 3 runs (one got a
+// 422 on the order). I now fill only country, postal code and house number, wait for the lookup,
+// and retry the entry with `toPass` until the form holds. (3) The order confirmation has no
+// `data-test`: located by its text with the invoice pattern. (4) First in-stock product.
 
 test.describe('Checkout', () => {
   test('TC02 - authenticated user can complete the checkout', async ({ page }) => {
@@ -67,12 +68,18 @@ test.describe('Checkout', () => {
 
     await test.step('Billing address step', async () => {
       await expect(checkout.country).toBeVisible();
-      const address = await checkout.fillBillingAddress(BILLING_ADDRESS);
-      // the page must show the looked-up address before continuing (otherwise the order is rejected)
-      await expect(checkout.street).toHaveValue(address.street);
-      await expect(checkout.city).toHaveValue(address.city);
-      await expect(checkout.state).toHaveValue(address.state);
-      await expect(checkout.proceedFromAddress).toBeEnabled();
+      // The customer profile (`GET /users/me`) can resolve more than once and each time it resets
+      // this form, which clears country and house number at an unpredictable moment. There is no UI
+      // signal for "profile finished loading", so the entry is retried until the form is stable.
+      await expect(async () => {
+        const address = await checkout.fillBillingAddress(BILLING_ADDRESS);
+        await expect(checkout.country).toHaveValue(BILLING_ADDRESS.countryCode, { timeout: 5_000 });
+        await expect(checkout.houseNumber).toHaveValue(BILLING_ADDRESS.houseNumber, { timeout: 5_000 });
+        await expect(checkout.street).toHaveValue(address.street, { timeout: 5_000 });
+        await expect(checkout.city).toHaveValue(address.city, { timeout: 5_000 });
+        await expect(checkout.state).toHaveValue(address.state, { timeout: 5_000 });
+        await expect(checkout.proceedFromAddress).toBeEnabled({ timeout: 5_000 });
+      }).toPass({ timeout: 60_000 });
       await checkout.proceedFromAddress.click();
     });
 
