@@ -113,19 +113,34 @@ One row per problem in table 1.2 (same ID).
 
 | ID | Recommended technical solution | Playwright API / technique | Where it is applied (file:line) |
 |---|---|---|---|
-| P01 | `<how you solve it>` | `<e.g. getByPlaceholder, expect().toBeVisible(), waitForResponse>` | `<tests/cart/TC01-...spec.ts:NN>` |
-| P02 | | | |
-| P03 | | | |
-| P04 | | | |
-| P05 | | | |
-| P06 | | | |
-| P07 | | | |
-| P08 | | | |
+| P01 | Navigate with a relative path so the environment is controlled only by `BASE_URL` in `.env` / `baseURL` in the config. Assert the page loaded right after. | `page.goto('/')`, `await expect(page).toHaveURL(...)`, `baseURL` | TC01 step "home page is loaded"; TC02 login step (line numbers to be filled after implementation) |
+| P02 | Locate the search box by its test id (or placeholder), not by a styling class. | `getByTestId('search-query')` / `getByPlaceholder('Search')` | `tests/cart/TC01-search-and-add-to-cart.spec.ts` (search step) |
+| P03 | Locate the search button by test id or accessible name; this removes the strict mode violation (`Filters` vs `Search`). | `getByTestId('search-submit')` / `getByRole('button', { name: 'Search' })` | `tests/cart/TC01-...spec.ts` (search step) |
+| P04 | Remove the fixed wait. Wait for the observable result: the search response, and/or the filtered cards being rendered. | `page.waitForResponse(...)` started before the click, `await expect(page.getByTestId('product-name').first()).toContainText('Pliers')` | `tests/cart/TC01-...spec.ts` (after search) |
+| P05 | Select the product by name instead of "first card": filter the card by the product name and assert the list only contains matching products. | `page.getByRole('link', { name: /Pliers/ })` / `getByTestId('product-name').filter({ hasText: 'Pliers' })` | `tests/cart/TC01-...spec.ts` (open product) |
+| P06 | Remove the fixed wait. Assert that the product detail page is ready (name and price visible) before interacting. | `await expect(page.getByTestId('product-name')).toBeVisible()`, `toHaveURL(/\/product\//)` | `tests/cart/TC01-...spec.ts` (product detail) |
+| P07 | Use the test id / accessible name for the button. Playwright auto-waits for it to be visible, enabled and stable before the click. | `getByTestId('add-to-cart')` | `tests/cart/TC01-...spec.ts`, `tests/checkout/TC02-...spec.ts` |
+| P08 | Remove the fixed wait. Assert the confirmation toast and the counter with auto-retrying assertions. | `await expect(page.getByTestId('cart-quantity')).toHaveText('1')`; optional toast assertion | `tests/cart/TC01-...spec.ts` (after add to cart) |
+| P09 | Replace the one-shot read with a web-first assertion that retries until the timeout. | `await expect(locator).toHaveText('1')` (never `expect(await locator.textContent())`) | all assertions in TC01 and TC02 |
+| P10 | Use the test id for the counter. | `getByTestId('cart-quantity')` | `tests/cart/TC01-...spec.ts` |
+| P11 | Open the cart and validate product name, quantity, unit price and total. The expected price is read from the product detail page at runtime (not hardcoded) and compared with the cart; total = unit price × quantity. | `getByTestId('product-title')`, `getByTestId('product-quantity')`, `getByTestId('product-price')`, `getByTestId('line-price')`, `toHaveText` / `toHaveValue` | `tests/cart/TC01-...spec.ts` (cart validation) |
+| P12 | Wrap steps in `test.step` and add an assertion after every navigation (URL, heading or key element visible). | `test.step`, `toHaveURL`, `toBeVisible` | TC01 and TC02, every step |
+| P13 | Implement TC02 (login → add product → cart → address → payment → confirmation) with an assertion at each step. Optional: a negative search test. | `getByTestId` locators, `toHaveURL`, `toBeVisible`, `toContainText` for the confirmation message | `tests/checkout/TC02-checkout-authenticated-user.spec.ts` |
+| P14 | Descriptive test names (`TC01 - ...`), steps, constants in a small data file, and a Page Object only where it removes duplication (search + add to cart is shared by TC01 and TC02). | `test.step`, `src/data/`, `src/pages/` | `src/` + both specs |
+| P15 | Set the test id attribute and keep traces for failed tests. **Done** in commit `530c5ee`. | `use.testIdAttribute: 'data-test'`, `use.trace: 'retain-on-failure'` | `playwright.config.ts:22-23` |
+
+> Locator names (`search-query`, `search-submit`, `cart-quantity`, `product-title`, …) are the ones
+> I expect Toolshop to expose; each one is verified against the live page during implementation and
+> corrected here if different. Line numbers marked "to be filled" are completed once the specs exist.
 
 **Design decisions** (folder structure, Page Objects, fixtures, data and credential handling):
 
-- `<decision and justification>`
-- `<decision and justification>`
+- **Locators:** `getByTestId` first (Toolshop provides `data-test`), `getByRole` when an accessible name exists; CSS only if nothing else works, and with a comment. This addresses P02, P03, P07, P10.
+- **Synchronization:** no `waitForTimeout`. Use web-first assertions and, for the search, `waitForResponse` registered before the click. This addresses P04, P06, P08, P09.
+- **Credentials and data:** credentials come from `process.env.CUSTOMER_EMAIL` / `CUSTOMER_PASSWORD` (loaded by `dotenv` in the config); the expected price is read from the product page at runtime. Nothing sensitive or volatile is hardcoded.
+- **Independence:** each spec logs in and builds its own cart, so it can run alone and in parallel. TC02 creates an order for the shared customer; this is accepted residual data and documented in the TC postconditions.
+- **Structure:** specs in `tests/cart` and `tests/checkout` (as the base project requires); shared Page Objects in `src/pages/` without assertions; test data in `src/data/`.
+- **Config:** `testIdAttribute: 'data-test'` and `trace: 'retain-on-failure'` (retries are 0 locally, so the previous `on-first-retry` never produced a trace).
 
 ### 2.2 Functional implementation (35%)
 
