@@ -11,10 +11,11 @@ import { ProductPage } from '../../src/pages/ProductPage';
 //
 // AI-ADJUSTMENT: (1) the AI plan assumed one "Confirm" click after choosing the payment method; the
 // real flow is "Check payment" (shows "Payment was successful") and then "Confirm" (places the
-// order). (2) The "Proceed to checkout" button of the address step stays disabled until country,
-// state, postal code and house number are filled, so the address is filled explicitly. (3) The
-// order confirmation has no `data-test`, so I located it by its text with the invoice number
-// pattern. (4) Same first-result problem as TC01: I pick the first in-stock product.
+// order). (2) The AI filled street/city/state by hand, but the page overwrites them with an address
+// lookup (`/postcode-lookup`) after the house number; that race made the order fail with a 422 in
+// some runs. I now fill only country, postal code and house number, wait for the lookup response
+// and check the page shows it. (3) The order confirmation has no `data-test`, so I located it by
+// its text with the invoice pattern. (4) Same first-result problem as TC01: first in-stock product.
 
 test.describe('Checkout', () => {
   test('TC02 - authenticated user can complete the checkout', async ({ page }) => {
@@ -66,7 +67,11 @@ test.describe('Checkout', () => {
 
     await test.step('Billing address step', async () => {
       await expect(checkout.country).toBeVisible();
-      await checkout.fillBillingAddress(BILLING_ADDRESS);
+      const address = await checkout.fillBillingAddress(BILLING_ADDRESS);
+      // the page must show the looked-up address before continuing (otherwise the order is rejected)
+      await expect(checkout.street).toHaveValue(address.street);
+      await expect(checkout.city).toHaveValue(address.city);
+      await expect(checkout.state).toHaveValue(address.state);
       await expect(checkout.proceedFromAddress).toBeEnabled();
       await checkout.proceedFromAddress.click();
     });

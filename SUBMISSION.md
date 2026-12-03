@@ -2,11 +2,11 @@
 
 | Field | Value |
 |---|---|
-| Student | `<full name>` |
-| Date | `<YYYY-MM-DD>` |
-| Branch | `exam/<lastname>-<firstname>` |
+| Student | Pena Carla |
+| Date | 2026-12-03 |
+| Branch | `exam/pena-carla` |
 | Pull Request | `<URL of the PR to anaelince/toolshop-exam-base>` |
-| AI tool(s) used | `<none / Claude / Copilot / ChatGPT / Kiro …>` |
+| AI tool(s) used | Claude |
 | Guide prompt used | `<none / Guide Prompt 1 / Guide Prompt 2 / both>` |
 
 > Complete **every** section. Delete the `<...>` placeholder text.

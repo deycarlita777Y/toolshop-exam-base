@@ -8,12 +8,9 @@ export function customerCredentials(): { email: string; password: string } {
   return { email, password };
 }
 
-// Billing address used in the checkout. Street and city are pre-filled from the customer profile,
-// but they are filled explicitly so the test does not depend on the profile content.
+// Billing address input. Toolshop looks the address up from these three values
+// (`GET /postcode-lookup`) and fills street, city and state itself, so those are not set here.
 export const BILLING_ADDRESS = {
-  street: 'Test street 98',
-  city: 'Vienna',
-  state: 'Vienna',
   countryCode: 'AT',
   postalCode: '1010',
   houseNumber: '98',

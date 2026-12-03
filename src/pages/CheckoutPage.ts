@@ -1,12 +1,16 @@
 import { type Locator, type Page } from '@playwright/test';
 
 export interface BillingAddress {
-  street: string;
-  city: string;
-  state: string;
   countryCode: string;
   postalCode: string;
   houseNumber: string;
+}
+
+/** Address returned by `GET /postcode-lookup`, which the page uses to fill street, city and state. */
+export interface LookedUpAddress {
+  street: string;
+  city: string;
+  state: string;
 }
 
 /**
@@ -30,7 +34,7 @@ export class CheckoutPage {
   /** The order confirmation has no `data-test`, so it is located by its text. */
   readonly orderConfirmation: Locator;
 
-  constructor(page: Page) {
+  constructor(private readonly page: Page) {
     this.signedInMessage = page.getByText(/you are already logged in/);
     this.proceedFromSignIn = page.getByTestId('proceed-2');
     this.street = page.getByTestId('street');
@@ -46,12 +50,18 @@ export class CheckoutPage {
     this.orderConfirmation = page.getByText(/Thanks for your order! Your invoice number is INV-\d+/);
   }
 
-  async fillBillingAddress(address: BillingAddress): Promise<void> {
+  /**
+   * Fills country, postal code and house number. The last field triggers an address lookup that
+   * overwrites street, city and state, so typing those too is a race (it ended in a 422 on the
+   * order). Returns the looked-up address so the test can check the page shows it.
+   */
+  async fillBillingAddress(address: BillingAddress): Promise<LookedUpAddress> {
     await this.country.selectOption(address.countryCode);
-    await this.street.fill(address.street);
-    await this.city.fill(address.city);
-    await this.state.fill(address.state);
     await this.postalCode.fill(address.postalCode);
+    const lookup = this.page.waitForResponse(
+      (response) => response.url().includes('/postcode-lookup') && response.ok(),
+    );
     await this.houseNumber.fill(address.houseNumber);
+    return (await lookup).json();
   }
 }
