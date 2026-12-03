@@ -6,12 +6,11 @@ import { ProductPage } from '../../src/pages/ProductPage';
 
 // Requirement 1 — Search and cart (see SUBMISSION.md → Exercise 1.1, TC01).
 //
-// AI-ADJUSTMENT: the AI suggestion opened `.card.first()` after the search. I replaced it because
-// the first result can be "Out of stock" (its "Add to cart" button is disabled) and the list can
-// still be unfiltered when read; I now wait for the search response and pick the first card that is
-// not out of stock. The expected name and price are read from the product page at runtime
-// (stock and prices change), instead of hardcoding them. I also confirmed every `data-test`
-// value against the live site, since two of the names the AI proposed did not exist.
+// AI-ADJUSTMENT: (1) the AI plan opened the first result card; it can be "Out of stock" (button
+// disabled) and the list can still be unfiltered when read, so I wait for the search response and
+// pick the first in-stock card. (2) The default 5 s expect timeout failed 3 of 4 runs: "Add to
+// cart" makes two slow sequential API calls, so I wait for the second response and set 15 s.
+// (3) Expected name and price are read from the product page at runtime, not hardcoded.
 
 test.describe('Cart', () => {
   test('TC01 - user can search a product and add it to the cart', async ({ page }) => {
