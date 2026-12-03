@@ -19,7 +19,8 @@ export default defineConfig({
   reporter: [['html', { open: 'never' }], ['list']],
   use: {
     baseURL: process.env.BASE_URL ?? 'https://practicesoftwaretesting.com',
-    trace: 'on-first-retry',
+    testIdAttribute: 'data-test', // Toolshop exposes data-test attributes
+    trace: 'retain-on-failure', // retries are 0 locally, so on-first-retry never produced a trace
     screenshot: 'only-on-failure',
   },
   projects: [
