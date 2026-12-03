@@ -16,9 +16,12 @@ export default defineConfig({
   forbidOnly: !!process.env.CI,
   retries: process.env.CI ? 2 : 0,
   workers: process.env.CI ? 1 : undefined,
-  // The Toolshop API is slow (adding to the cart takes ~5 s: two sequential requests), so the
+  // The checkout flow chains many slow API calls (login, search, cart, address, payment, order),
+  // so a whole test can take 30-60 s under load; the default 30 s test timeout is too tight.
+  timeout: 90_000,
+  // The Toolshop API is slow (adding to the cart takes ~5 s, login 6-17 s under parallel load), so the
   // default 5 s expect timeout is too tight. Auto-retrying assertions still return as soon as true.
-  expect: { timeout: 15_000 },
+  expect: { timeout: 30_000 },
   reporter: [['html', { open: 'never' }], ['list']],
   use: {
     baseURL: process.env.BASE_URL ?? 'https://practicesoftwaretesting.com',
